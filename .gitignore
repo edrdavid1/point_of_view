@@ -1,0 +1,42 @@
+# Virtual env
+.venv/
+venv/
+env/
+ENV/
+
+# Build / dist
+build/
+dist/
+
+# Python caches
+__pycache__/
+*.pyc
+*.pyo
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# IDE
+.vscode/
+.idea/
+
+# Icons / temp
+AppIcon.iconset/
+AppIcon.icns
+
+# Logs and temp
+*.log
+*.sqlite
+tmp/
+temp/
+
+# Distribution / packaging
+*.egg-info/
+.eggs/
+*.whl
+
+# Local secrets
+.env
+secrets.json

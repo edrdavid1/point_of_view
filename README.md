@@ -1,62 +1,56 @@
 # Point of View
 
-Локальное приложение для записи аудио и автоматической транскрипции с минималистичным интерфейсом на PyQt6.
+Локальное macOS-приложение для записи аудио и транскрипции (PyQt6).
 
-Ключевые возможности
-- Запись аудио с микрофона и отправка фрагментов в транскрайбер.
-- Управление заметками: создание, переименование, удаление, редактирование.
-- Светлая/тёмная тема с ретина-совместимыми SVG-иконками.
-- Поддержка macOS-визуальных эффектов (vibrancy).
+Ключевые файлы
+- app.py — основной GUI.
+- audio_capture.py, transcriber.py, notes.py — локальные модули.
+- setup.py — конфигурация py2app.
+- build_mac.sh — скрипт для сборки (py2app / pyinstaller).
+- scripts/run_vulture.py — скан мёртвого кода (исключает .venv).
 
-Требования
-- macOS (рекомендуется для сборки .app)
-- Python 3.10+
-- Зависимости (пример):
-  - PyQt6
-  - soundcard
-  - macos_vibrancy
-  - другие модули в requirements.txt
+Подготовка и пуш (рекомендуемая последовательность)
+1. Создать ветку и сделать резервную фиксацию:
+   git init           # только если репо ещё не инициализировано
+   git checkout -b cleanup/prep
+   git add .
+   git commit -m "chore: baseline before cleanup"
 
-Установка (локально)
-1. Создать виртуальное окружение и активировать:
-   python3 -m venv venv
-   source venv/bin/activate
-2. Установить зависимости:
-   python3 -m pip install -r requirements.txt
-3. Запустить приложение:
-   python3 app.py
+2. Удалить виртуальное окружение из индекса (если попало в git):
+   git rm -r --cached .venv || true
+   echo ".venv/" >> .gitignore
 
-Рекомендации по разработке и чистке кода
-- Перед автоматическими изменениями создайте ветку:
-  git checkout -b cleanup/auto
-- Удаление неиспользуемого кода:
-  pip install ruff autoflake vulture
-  autoflake --in-place --remove-unused-variables --remove-all-unused-imports -r .
+3. Установить зависимости локально:
+   ./build_mac.sh prereqs   # или вручную: python3 -m venv .venv; source .venv/bin/activate; pip install -r requirements.txt
+
+Очистка кода (рекомендации)
+- Удалить неиспользуемые импорты:
+  source .venv/bin/activate
+  pip install -r requirements-dev.txt
+  autoflake --in-place --remove-all-unused-imports --remove-unused-variables -r --exclude ".venv" .
+
+- Прогнать автофиксы:
   ruff check . --fix
-  vulture .
-  Проверяйте изменения вручную и тестируйте приложение после правок.
 
-Сборка .app для macOS (py2app)
-1. Установите py2app:
-   python3 -m pip install py2app
-2. Пример setup.py уже можно положить в корень (см. документацию выше).
-3. Сборка:
-   python3 setup.py py2app
-4. Не забудьте добавить NSMicrophoneUsageDescription в Info.plist для запроса микрофона.
+- Запустить Vulture и вручную проверить результат:
+  python3 scripts/run_vulture.py
 
-Генерация иконок
-- Используйте AppIcon.co или realfavicongenerator.net для набора иконок.
-- Локально можно создать .icns:
-  mkdir AppIcon.iconset
-  sips -z 1024 1024 icon.png --out AppIcon.iconset/icon_512x512@2x.png
-  iconutil -c icns AppIcon.iconset -o AppIcon.icns
-  rm -r AppIcon.iconset
+Сборка .app (macOS)
+- Подготовьте AppIcon.icns (см. README старой версии или AppIcon.co).
+- Собрать через py2app:
+  source .venv/bin/activate
+  python3 setup.py py2app
+- Альтернатива PyInstaller:
+  ./build_mac.sh pyinstaller
 
-Как я могу помочь дальше
-- Просканировать репозиторий и подготовить PR с удалением неиспользуемого кода (требуется разрешение).
-- Сгенерировать requirements.txt и setup.py для py2app / spec для PyInstaller.
-- Создать README.md в репозитории (могу добавить сам).
+Примечания
+- Не добавляйте .venv в репозиторий.
+- Проверьте Info.plist (NSMicrophoneUsageDescription) перед релизом.
+- Тестируйте GUI вручную после любых автоматических изменений.
 
-Авторство и лицензия
-Добавьте файл LICENSE или укажите лицензию в README перед публикацией.
+Если хотите, сделаю:
+- 1) применю autoflake + ruff и покажу diff; или
+- 2) подготовлю коммит/PR с файлами выше и очисткой .venv из индекса.
+
+Выберите: "1" — применяй автоочистку и покажи diff, "2" — создай коммит и ветку с изменениями, "нет" — остановиться.
 

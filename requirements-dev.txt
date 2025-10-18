@@ -1,0 +1,5 @@
+ruff
+autoflake
+vulture
+py2app
+pyinstaller

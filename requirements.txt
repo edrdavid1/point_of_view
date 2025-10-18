@@ -1,6 +1,5 @@
-PyQt6>=6.6
-soundcard>=0.4.3
-numpy>=1.26
-faster-whisper>=1.0.2
-ctranslate2>=4.4
+PyQt6>=6.5
+soundcard>=0.0.15
+macos-vibrancy>=0.1.0
+# (Если используются другие внешние зависимости — добавьте их здесь)
 
