@@ -1,0 +1,5 @@
+./audio_capture.py
+./transcriber.py
+./macos_vibrancy.py
+./notes.py
+./app.py
