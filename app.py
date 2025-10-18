@@ -1,7 +1,11 @@
 import sys
+import threading
 import queue
+import os
+import json
 from datetime import datetime
 from typing import List, Tuple
+from pathlib import Path
 
 from PyQt6.QtWidgets import (
     QApplication,
@@ -21,7 +25,7 @@ from PyQt6.QtWidgets import (
     QMenu,
     QInputDialog,
 )
-from PyQt6.QtCore import QTimer, Qt, QByteArray, QSize, QRectF
+from PyQt6.QtCore import QTimer, Qt, QByteArray, QSize
 from PyQt6.QtGui import QFont, QColor, QFontDatabase, QPainter, QPalette, QAction, QPixmap, QIcon
 from PyQt6.QtSvg import QSvgRenderer
 
@@ -120,8 +124,8 @@ class MainWindow(QMainWindow):
         self.audio_capture: AudioCapture | None = None
         self.transcriber: TranscriberWorker | None = None
 
-        # Empty notes list
-        self.notes: List[dict] = []
+        # Initialize notes from saved file
+        self.notes: List[dict] = self._load_notes()
         self.current_note_index: int = -1
         self.is_recording: bool = False
         self.is_dark_theme: bool = False
@@ -129,21 +133,21 @@ class MainWindow(QMainWindow):
         self.is_editing: bool = False
 
         # SVG icons for theme toggle
-        self.sun_svg = """<svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M7 3V0H9V3H7Z" fill="#000000"></path>
-        <path d="M9 13V16H7V13H9Z" fill="#000000"></path>
-        <path d="M11 8C11 9.65685 9.65685 11 8 11C6.34315 11 5 9.65685 5 8C5 6.34315 6.34315 5 8 5C9.65685 5 11 6.34315 11 8Z" fill="#000000"></path>
-        <path d="M0 9H3V7H0V9Z" fill="#000000"></path>
-        <path d="M16 7H13V9H16V7Z" fill="#000000"></path>
-        <path d="M3.75735 5.17157L1.63603 3.05025L3.05025 1.63603L5.17157 3.75735L3.75735 5.17157Z" fill="#000000"></path>
-        <path d="M12.2426 10.8284L14.364 12.9497L12.9497 14.364L10.8284 12.2426L12.2426 10.8284Z" fill="#000000"></path>
-        <path d="M3.05025 14.364L5.17157 12.2426L3.75735 10.8284L1.63603 12.9498L3.05025 14.364Z" fill="#000000"></path>
-        <path d="M12.9497 1.63604L10.8284 3.75736L12.2426 5.17158L14.364 3.05026L12.9497 1.63604Z" fill="#000000"></path>
+        self.sun_svg = """<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M7 3V0H9V3H7Z" fill="currentColor"/>
+        <path d="M9 13V16H7V13H9Z" fill="currentColor"/>
+        <path d="M11 8C11 9.65685 9.65685 11 8 11C6.34315 11 5 9.65685 5 8C5 6.34315 6.34315 5 8 5C9.65685 5 11 6.34315 11 8Z" fill="currentColor"/>
+        <path d="M0 9H3V7H0V9Z" fill="currentColor"/>
+        <path d="M16 7H13V9H16V7Z" fill="currentColor"/>
+        <path d="M3.75735 5.17157L1.63603 3.05025L3.05025 1.63603L5.17157 3.75735L3.75735 5.17157Z" fill="currentColor"/>
+        <path d="M12.2426 10.8284L14.364 12.9497L12.9497 14.364L10.8284 12.2426L12.2426 10.8284Z" fill="currentColor"/>
+        <path d="M3.05025 14.364L5.17157 12.2426L3.75735 10.8284L1.63603 12.9498L3.05025 14.364Z" fill="currentColor"/>
+        <path d="M12.9497 1.63604L10.8284 3.75736L12.2426 5.17158L14.364 3.05026L12.9497 1.63604Z" fill="currentColor"/>
         </svg>"""
 
-        self.moon_svg = """<svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M0 8.00002C0 4.75562 1.93132 1.9623 4.70701 0.707031L5.65436 1.65438C5.2352 2.51383 5 3.47946 5 4.50002C5 8.08987 7.91015 11 11.5 11C12.5206 11 13.4862 10.7648 14.3456 10.3457L15.293 11.293C14.0377 14.0687 11.2444 16 8 16C3.58172 16 0 12.4183 0 8.00002Z" fill="#000000"></path>
-        <path d="M11.5 7.00003L9 4.50003L11.5 2.00003L14 4.50003L11.5 7.00003Z" fill="#000000"></path>
+        self.moon_svg = """<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M0 8.00002C0 4.75562 1.93132 1.9623 4.70701 0.707031L5.65436 1.65438C5.2352 2.51383 5 3.47946 5 4.50002C5 8.08987 7.91015 11 11.5 11C12.5206 11 13.4862 10.7648 14.3456 10.3457L15.293 11.293C14.0377 14.0687 11.2444 16 8 16C3.58172 16 0 12.4183 0 8.00002Z" fill="currentColor"/>
+        <path d="M11.5 7.00003L9 4.50003L11.5 2.00003L14 4.50003L11.5 7.00003Z" fill="currentColor"/>
         </svg>"""
 
         self._build_ui()
@@ -151,6 +155,47 @@ class MainWindow(QMainWindow):
         self.timer = QTimer(self)
         self.timer.setInterval(200)
         self.timer.timeout.connect(self._drain_transcripts)
+
+    def _get_app_data_path(self) -> Path:
+        """Get the application data directory in ~/Library/Application Support/"""
+        home = Path.home()
+        app_support = home / "Library" / "Application Support" / "Point of View"
+        app_support.mkdir(parents=True, exist_ok=True)
+        return app_support
+
+    def _get_notes_file_path(self) -> Path:
+        """Get the path to the notes data file"""
+        return self._get_app_data_path() / "notes.json"
+
+    def _load_notes(self) -> List[dict]:
+        """Load notes from the application data file"""
+        notes_file = self._get_notes_file_path()
+        try:
+            if notes_file.exists():
+                with open(notes_file, 'r', encoding='utf-8') as f:
+                    notes_data = json.load(f)
+                    # Ensure we have the correct structure
+                    if isinstance(notes_data, list):
+                        return notes_data
+            # Return empty list if file doesn't exist or has invalid format
+            return []
+        except Exception as e:
+            print(f"Error loading notes: {e}")
+            return []
+
+    def _save_notes(self) -> None:
+        """Save notes to the application data file"""
+        try:
+            notes_file = self._get_notes_file_path()
+            with open(notes_file, 'w', encoding='utf-8') as f:
+                json.dump(self.notes, f, ensure_ascii=False, indent=2)
+        except Exception as e:
+            print(f"Error saving notes: {e}")
+
+    def closeEvent(self, event):
+        """Override close event to save notes before closing"""
+        self._save_notes()
+        event.accept()
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
@@ -193,9 +238,7 @@ class MainWindow(QMainWindow):
 
         self.model_box = QComboBox()
         self.model_box.setObjectName("toolbarCombo")
-        # Показываем дружелюбные названия, но храним реальные идентификаторы моделей в userData
-        self.model_box.addItem("Fast", "tiny")
-        self.model_box.addItem("Deep", "small")
+        self.model_box.addItems(["tiny", "small"]) 
         toolbar_l.addWidget(self.model_box)
 
         # Microphone selection with label
@@ -352,53 +395,46 @@ class MainWindow(QMainWindow):
         self._apply_styles()
         self._update_theme_icon()
 
-    def _create_svg_icon(self, svg_data: str, size: int = 16, color: str = "#000000") -> QPixmap:
-        """Create a QPixmap icon from SVG data with specified color (Retina-aware, smooth)."""
-        # Replace the fill color in SVG
-        colored_svg = svg_data.replace('fill="#000000"', f'fill="{color}"')
+    def _create_svg_icon(self, svg_data: str, size: int = 20, color: str = "#000000") -> QIcon:
+        """Create a QIcon from SVG data with specified color"""
+        # Create a pixmap with high DPI support
+        scale_factor = 2  # For high DPI displays
+        pixmap_size = size * scale_factor
         
-        renderer = QSvgRenderer(QByteArray(colored_svg.encode('utf-8')))
-        
-        # Account for device pixel ratio (Retina)
-        screen = QApplication.instance().primaryScreen()
-        dpr = screen.devicePixelRatio() if screen is not None else 1.0
-
-        # Create a high-DPI pixmap and set its device pixel ratio
-        pixmap = QPixmap(int(size * dpr), int(size * dpr))
-        pixmap.setDevicePixelRatio(dpr)
+        pixmap = QPixmap(pixmap_size, pixmap_size)
         pixmap.fill(Qt.GlobalColor.transparent)
         
+        # Create SVG renderer
+        renderer = QSvgRenderer(QByteArray(svg_data.encode('utf-8')))
+        
         painter = QPainter(pixmap)
-        # Enable smoothing for high-quality rendering
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
-        # Use high quality antialiasing if available
-        try:
-            painter.setRenderHint(QPainter.RenderHint.HighQualityAntialiasing, True)
-        except Exception:
-            pass
-
-        # Render the SVG into logical size (renderer will scale to the painter coordinate system)
-        renderer.render(painter, QRectF(0, 0, size, size))
+        
+        # Render SVG
+        renderer.render(painter)
         painter.end()
         
-        # Return pixmap; when applying to buttons, setIconSize explicitly to 'size'
-        return pixmap
+        # Scale down for crisp rendering on high DPI
+        scaled_pixmap = pixmap.scaled(size, size, 
+                                    Qt.AspectRatioMode.KeepAspectRatio, 
+                                    Qt.TransformationMode.SmoothTransformation)
+        
+        return QIcon(scaled_pixmap)
 
     def _update_theme_icon(self):
         """Update theme button icon based on current theme"""
         icon_color = "#ffffff" if self.is_dark_theme else "#000000"
-        icon_size = 16  # logical size in pixels
+        icon_size = 20
         
         if self.is_dark_theme:
             # Show sun icon for dark theme (to switch to light)
-            pix = self._create_svg_icon(self.sun_svg, icon_size, icon_color)
+            icon = self._create_svg_icon(self.sun_svg, icon_size, icon_color)
         else:
             # Show moon icon for light theme (to switch to dark)
-            pix = self._create_svg_icon(self.moon_svg, icon_size, icon_color)
+            icon = self._create_svg_icon(self.moon_svg, icon_size, icon_color)
         
-        self.theme_btn.setIcon(QIcon(pix))
-        # Ensure the button uses the logical size (not the raw pixmap pixel size)
+        self.theme_btn.setIcon(icon)
         self.theme_btn.setIconSize(QSize(icon_size, icon_size))
 
     def _show_note_context_menu(self, position):
@@ -430,6 +466,7 @@ class MainWindow(QMainWindow):
                 self._refresh_notes_list()
                 if index == self.current_note_index:
                     self.note_title.setText(new_title.strip())
+                self._save_notes()  # Save after renaming
 
     def _delete_note_by_index(self, index):
         """Delete a note by its index in the list"""
@@ -451,6 +488,7 @@ class MainWindow(QMainWindow):
                 # Remove the note
                 del self.notes[index]
                 self._refresh_notes_list()
+                self._save_notes()  # Save after deletion
                 
                 # Select the next available note if any
                 if self.notes:
@@ -495,6 +533,7 @@ class MainWindow(QMainWindow):
                 self._refresh_notes_list()
             
             self._exit_edit_mode()
+            self._save_notes()  # Save after editing
 
     def _cancel_edit(self):
         """Cancel editing and revert changes"""
@@ -533,6 +572,7 @@ class MainWindow(QMainWindow):
         self.notes_list.setCurrentRow(self.current_note_index)
         self.text_area.clear()
         self.note_title.setText(title)
+        self._save_notes()  # Save after creating new note
 
     def toggle_theme(self) -> None:
         self.is_dark_theme = not self.is_dark_theme
@@ -1123,7 +1163,7 @@ class MainWindow(QMainWindow):
     def on_toggle(self) -> None:
         if not self.is_recording:
             # Start recording
-            model_size = self.model_box.currentData() or self.model_box.currentText()
+            model_size = self.model_box.currentText()
             device_name = self.device_box.currentText()
             
             self.toggle_btn.setText("Stop")
@@ -1188,6 +1228,7 @@ class MainWindow(QMainWindow):
         compiled = self.notes_manager.combined_text()
         if 0 <= self.current_note_index < len(self.notes):
             self.notes[self.current_note_index]["content"] = compiled
+            self._save_notes()  # Save after recording stops
         
         # Update UI after a short delay to show processing
         QTimer.singleShot(500, lambda: self._complete_stop(compiled))
@@ -1286,7 +1327,7 @@ def main() -> None:
     window.resize(1000, 600)
     window.show()
     sys.exit(app.exec())
-if __name__ == "__main__":
-    main()
+
+
 if __name__ == "__main__":
     main()
